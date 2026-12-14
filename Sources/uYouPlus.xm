@@ -1034,13 +1034,16 @@ static inline UIInterfaceOrientationMask UYTForceLandscapeRightMask(UIInterfaceO
 %group gFullscreenToTheRight
 %hook YTWatchViewController
 - (UIInterfaceOrientationMask)preferredFullscreenOrientations {
-    return UYTForceLandscapeRightMask(%orig);
+    UIInterfaceOrientationMask mask = %orig;
+    return UYTForceLandscapeRightMask(mask);
 }
 - (UIInterfaceOrientationMask)allowedFullScreenOrientations {
-    return UYTForceLandscapeRightMask(%orig);
+    UIInterfaceOrientationMask mask = %orig;
+    return UYTForceLandscapeRightMask(mask);
 }
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
-    return UYTForceLandscapeRightMask(%orig);
+    UIInterfaceOrientationMask mask = %orig;
+    return UYTForceLandscapeRightMask(mask);
 }
 - (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
     return UIInterfaceOrientationLandscapeRight;
@@ -1048,7 +1051,8 @@ static inline UIInterfaceOrientationMask UYTForceLandscapeRightMask(UIInterfaceO
 %end
 %hook YTWatchLayerViewController
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
-    return UYTForceLandscapeRightMask(%orig);
+    UIInterfaceOrientationMask mask = %orig;
+    return UYTForceLandscapeRightMask(mask);
 }
 - (void)requestGeometryUpdateWithInterfaceOrientationMask:(UIInterfaceOrientationMask)mask errorHandler:(id)errorHandler {
     %orig(UYTForceLandscapeRightMask(mask), errorHandler);
