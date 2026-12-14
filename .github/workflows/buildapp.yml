@@ -1,181 +1,139 @@
-# Original idea by @ISnackable. Thanks to him for handling the hardest parts!
-# https://github.com/ISnackable/YTCubePlus/blob/main/.github/workflows/Build.yml
-
-name: Build and Release uYouEnhanced
+name: Codex current uYouEnhanced playback repair
 
 on:
   workflow_dispatch:
     inputs:
-      sdk_version:
-        description: "iOS SDK Version"
-        default: "17.5"
+      input_release_tag:
+        description: Temporary private draft release containing yt-uYE-21204-305.ipa
         required: true
         type: string
-      uyou_version:
-        description: "uYou Version"
-        default: "3.0.4"
+      youtube_sha256:
+        description: Expected SHA-256 of the audited 21.20.4 input (recipe rejects other inputs)
         required: true
+        default: cdc908526c21acd083256b3cb8902db5841dcc5747337b9bea301894202a1d72
         type: string
-      decrypted_youtube_url:
-        description: "Direct URL of the decrypted YouTube IPA"
-        default: ""
-        required: true
-        type: string
-      bundle_id:
-        description: "Modify the bundle ID"
-        default: "com.google.ios.youtube"
-        required: true
-        type: string
-      app_name:
-        description: "Modify the app name"
-        default: "YouTube"
-        required: true
-        type: string
-      commit_id:
-        description: "(Optional) Commit ID to build at"
-        default: ""
-        required: false
-        type: string
-      upload_artifact:
-        description: "Upload IPA as artifact"
-        default: false
-        required: false
-        type: boolean
-      create_release:
-        description: "Create a draft release"
-        default: true
-        required: false
-        type: boolean
-  
+
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: codex-playback-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build:
-    name: Build uYouEnhanced
-    runs-on: macos-14
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     permissions:
       contents: write
-
+    env:
+      THEOS: ${{ github.workspace }}/theos
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      SDK_VERSION: '26.5'
+      UYOU_VERSION: '3.0.4'
+      YOUTUBE_VERSION: '21.20.4'
     steps:
-      - name: Checkout Main
-        uses: actions/checkout@v5
+      - name: Verify matching Xcode 26.5 toolchain before building
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$DEVELOPER_DIR"
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          {
+            xcodebuild -version
+            xcrun --sdk iphoneos --show-sdk-version
+            xcrun --find clang
+            xcrun clang --version
+          } | tee "$GITHUB_WORKSPACE/artifacts/toolchain-verification.txt"
+          test "$(xcodebuild -version | sed -n '1p')" = "Xcode 26.5"
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = "26.5"
+
+      - name: Checkout repair source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          path: main
-          ref: ${{ github.event.inputs.commit_id || github.ref }}
+          path: source
           submodules: recursive
+          persist-credentials: false
 
-      - name: Install Dependencies
-        run: brew install ldid dpkg make
-
-      - name: Set PATH environment variable
-        run: echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH 
-
-      - name: Setup Theos
-        uses: actions/checkout@v5
+      - name: Checkout pinned Theos
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: theos/theos
-          ref: 9bc73406cf80b711ef4d02c15ff1dedc4478a275
+          ref: 5280bd038207e14f8bd76f5417aa2fe641c03228
           path: theos
           submodules: recursive
-      
-      - name: SDK Caching
-        id: SDK
-        uses: actions/cache@v4.3.0
-        env:
-          cache-name: iOS-${{ inputs.sdk_version }}-SDK
+          persist-credentials: false
+
+      - name: Checkout pinned iOS 26.5 SDK
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          path: theos/sdks/
-          key: ${{ env.cache-name }}
-          restore-keys: ${{ env.cache-name }}
+          repository: aricloverALT/sdks
+          ref: ad607cb07fe4ad1c9b91cf970bd228c2a9253207
+          path: sdk-source
+          sparse-checkout: iPhoneOS26.5.sdk
+          persist-credentials: false
 
-      - name: Download iOS SDK
-        if: steps.SDK.outputs.cache-hit != 'true'
-        run: |
-          git clone --quiet -n --depth=1 --filter=tree:0 https://github.com/aricloverALT/sdks/
-          cd sdks
-          git sparse-checkout set --no-cone iPhoneOS${{ inputs.sdk_version }}.sdk
-          git checkout
-          mv *.sdk $THEOS/sdks
-        env:
-          THEOS: ${{ github.workspace }}/theos
-
-      - name: Setup Theos Jailed
-        uses: actions/checkout@v5
+      - name: Checkout pinned Theos Jailed
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: qnblackcat/theos-jailed
-          ref: master
+          ref: 662fd704aed27b8956bcfe52a35e2b676921ab42
           path: theos-jailed
-          submodules: recursive
+          persist-credentials: false
 
-      - name: Install Theos Jailed
+      - name: Prepare build tools without installing any app
+        shell: bash
         run: |
+          set -euo pipefail
+          brew install ldid dpkg make
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          mkdir -p "$THEOS/sdks" "$GITHUB_WORKSPACE/artifacts"
+          mv sdk-source/iPhoneOS26.5.sdk "$THEOS/sdks/"
           ./theos-jailed/install
-        env:
-          THEOS: ${{ github.workspace }}/theos
+          python3 source/Scripts/codex-fix-jailed.py
 
-      - name: Hash YT ipa url
+      - name: Test actual source hooks using Foundation doubles
+        shell: bash
         run: |
-          URL_YT="$(jq -r '.inputs.decrypted_youtube_url' $GITHUB_EVENT_PATH)"
-          echo ::add-mask::$URL_YT
-          echo URL_YT=$URL_YT >> $GITHUB_ENV
+          set -euo pipefail
+          python3 source/Tests/run-playback-regression.py --report "$GITHUB_WORKSPACE/artifacts/playback-regression.json"
 
-      - name: Prepare YouTube iPA
-        id: prepare_youtube
+      - name: Prepare verified private input and retain eight FFmpeg frameworks
+        shell: bash
+        env:
+          YOUTUBE_SHA256: ${{ inputs.youtube_sha256 }}
+          INPUT_TAG: ${{ inputs.input_release_tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          wget "$YOUTUBE_URL" --quiet --no-verbose -O main/YouTube.ipa
-          cd ${{ github.workspace }}/main
-          mv YouTube.ipa YouTube.zip
-          unzip -q YouTube.zip
-          youtube_version=$(defaults read "$(pwd)/Payload/YouTube.app/Info" CFBundleVersion)
-          echo "==> YouTube v$youtube_version downloaded!"
-          sed -i '' "17s#.*#YOUTUBE_VERSION = ${youtube_version}#g" Makefile
-          echo "youtube_version=${youtube_version}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          python3 source/Scripts/codex-build-playback.py prepare
 
+      - name: Build and verify baseline IPA
+        run: python3 source/Scripts/codex-build-playback.py baseline
+
+      - name: Incrementally build and verify playback repair IPA
+        run: python3 source/Scripts/codex-build-playback.py modified
+
+      # No actions/upload-artifact step: IPA output must not become a public-repo artifact.
+      # The caller downloads, verifies, and deletes this temporary private draft after handoff.
+      - name: Return results only to the existing private draft release
+        if: always()
+        shell: bash
         env:
-          THEOS: ${{ github.workspace }}/theos
-          YOUTUBE_URL: ${{ env.URL_YT }}
-
-      - name: Fix compiling & Build Package
-        id: build_package
+          INPUT_TAG: ${{ inputs.input_release_tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cd ${{ github.workspace }}/main
-          sed -i '' "30s#.*#BUNDLE_ID = ${{ env.BUNDLE_ID }}#g" Makefile                          # Modify the bundle ID
-          sed -i '' "29s#.*#DISPLAY_NAME = ${{ env.APP_NAME }}#g" Makefile                        # Modify the app name
-          sed -i '' "1s#.*#export TARGET = iphone:clang:${{ inputs.sdk_version }}:14.0#g" Makefile # Modify the SDK version
-          make package THEOS_PACKAGE_SCHEME=rootless IPA=Payload/YouTube.app FINALPACKAGE=1
-          echo "package=$(ls -t packages | head -n1)" >>$GITHUB_OUTPUT
-          echo -e "==> \033[1mSHASUM256: $(shasum -a 256 packages/*.ipa | cut -f1 -d' ')\033[0m"
-          echo -e "==> \033[1mBundle ID: ${{ env.BUNDLE_ID }}\033[0m"
-
-        env:
-          THEOS: ${{ github.workspace }}/theos
-          UYOU_VERSION: ${{ inputs.uyou_version }}
-          BUNDLE_ID: ${{ inputs.bundle_id }}
-          APP_NAME: ${{ inputs.app_name }}
-
-      - name: Upload Artifact
-        if: ${{ inputs.upload_artifact }}
-        uses: actions/upload-artifact@v5
-        env:
-          UYOU_VERSION: ${{ inputs.uyou_version }}
-          YOUTUBE_VERSION: ${{ steps.prepare_youtube.outputs.youtube_version }}
-        with:
-          name: uYouEnhanced_${{ env.YOUTUBE_VERSION }}_${{ env.UYOU_VERSION }}
-          path: ${{ github.workspace }}/main/packages/${{ steps.build_package.outputs.package }}
-          if-no-files-found: error
-
-      - name: Create Release
-        if: ${{ inputs.create_release }}
-        id: create_release
-        uses: softprops/action-gh-release@v2.5.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UYOU_VERSION: ${{ inputs.uyou_version }}
-          YOUTUBE_VERSION: ${{ steps.prepare_youtube.outputs.youtube_version }}
-        with:
-          tag_name: v${{ env.YOUTUBE_VERSION }}-${{ env.UYOU_VERSION }}-(${{ github.run_number }})
-          name: v${{ env.YOUTUBE_VERSION }}-${{ env.UYOU_VERSION }}-(${{ github.run_number }})
-          files: main/packages/*.ipa
-          draft: true
+          set -euo pipefail
+          if [ ! -d "$GITHUB_WORKSPACE/artifacts" ]; then
+            echo "No diagnostic/output directory was produced; preserving the original job result."
+            exit 0
+          fi
+          shopt -s nullglob
+          files=("$GITHUB_WORKSPACE"/artifacts/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No diagnostic/output files were produced; preserving the original job result."
+            exit 0
+          fi
+          test "$(gh release view "$INPUT_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          gh release upload "$INPUT_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+          printf 'Results stored only in the existing private draft `%s`; download/verify/delete it after this run.\n' "$INPUT_TAG" >> "$GITHUB_STEP_SUMMARY"
