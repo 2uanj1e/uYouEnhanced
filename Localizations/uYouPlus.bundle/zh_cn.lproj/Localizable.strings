@@ -231,6 +231,10 @@
 "SHORTS_PROGRESS_BAR" = "Shorts Progress Bar";
 "SHORTS_PROGRESS_BAR_DESC" = "Enables the progress bar on Shorts videos (YTShortsProgress)";
 
+"SHORTS_SPEED_CONTROL" = "Shorts 播放速度";
+"SHORTS_SPEED_CONTROL_DESC" = "在 Shorts 短片播放器上添加倍速按钮（0.25x 至 2x），所选速度会沿用到之后的 Shorts 短片。";
+"SHORTS_SPEED_MENU_TITLE" = "播放速度";
+
 "HIDE_SHORTS_CLIP_BUTTON" = "Hide Clip Button on Shorts";
 "HIDE_SHORTS_CLIP_BUTTON_DESC" = "Hides the Clip button when a Short is paused.";
 "HIDE_SHORTS_DOWNLOAD_BUTTON" = "Hide Download Button on Shorts";

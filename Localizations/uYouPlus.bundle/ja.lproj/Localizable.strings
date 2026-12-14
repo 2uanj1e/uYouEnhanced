@@ -231,6 +231,10 @@
 "SHORTS_PROGRESS_BAR" = "Shorts Progress Bar";
 "SHORTS_PROGRESS_BAR_DESC" = "Enables the progress bar on Shorts videos (YTShortsProgress)";
 
+"SHORTS_SPEED_CONTROL" = "Shorts Playback Speed";
+"SHORTS_SPEED_CONTROL_DESC" = "Adds a speed button to the Shorts player (0.25x to 2x). The chosen speed is kept for the next Shorts.";
+"SHORTS_SPEED_MENU_TITLE" = "Playback speed";
+
 "HIDE_SHORTS_CLIP_BUTTON" = "ショートの [クリップ] ボタンを非表示";
 "HIDE_SHORTS_CLIP_BUTTON_DESC" = "ショートの一時停止中に表示される [クリップ] ボタンを非表示にします。";
 "HIDE_SHORTS_DOWNLOAD_BUTTON" = "ショートの [ダウンロード] ボタンを非表示";

@@ -31,7 +31,7 @@ NSArray *NSUserDefaultsCopyKeys = @[
     kLowContrastMode, kClassicVideoPlayer, kDisableModernButtons,
     kDisableModernFlags, kEnableVersionSpoofer,
     kEnableDynamicIslandFix, kAdBlockWorkaroundLite, kAdBlockWorkaround, kFixPlaybackIssues,
-    kShortsProgressBar,
+    kShortsProgressBar, kShortsSpeedControl, kShortsPlaybackRate,
     kYTPremiumLogo, kDisableAnimatedYouTubeLogo, kCenterYouTubeLogo,
     kHideYouTubeLogo, kYTStartupAnimation, kDisableHints,
     kStickNavigationBar, kHideiSponsorBlockButton, kHideChipBar,
