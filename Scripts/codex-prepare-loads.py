@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Normalize only two unused, trailing weak dylib loads in the pinned input.
+"""Remove only the two optional weak tweak loads (iSponsorBlock, YTUHD) from the pinned input.
 
-The input already declares YouMute, although its prebuilt package omitted that
-file. The build supplies a freshly compiled YouMute. No new load-command space
-is required. All code/data offsets and bytes beyond the original command region
+Every library ordinal that the app's own chained imports reference must sit
+before the first removed load, so no retained binding changes meaning even
+though later (unreferenced) tweak loads move up. No new load-command space is
+required. All code/data offsets and bytes beyond the original command region
 are preserved; the caller later re-signs its copied bundle.
 """
 import argparse
@@ -12,8 +13,8 @@ import json
 from pathlib import Path
 import struct
 
-EXPECTED_MAIN_SHA256 = 'c8cfdf6aa8f6a6284b88f51699f66eaee8d014d38cb4abc702700739fac94815'
-REMOVE = ['@rpath/iSponsorBlock.dylib', '@rpath/YTUHD.dylib']
+EXPECTED_MAIN_SHA256 = 'd14cef17e3b50102a39ceacadaf4325fe144f3fb154ff0f4acc67f0089a5f75f'
+REMOVE = ['@rpath/YTUHD.dylib', '@rpath/iSponsorBlock.dylib']
 LOAD_KINDS = {0xC, 0x80000018, 0x8000001F, 0x20, 0x80000023}
 
 
@@ -23,7 +24,7 @@ def sha(data):
 
 def normalize(binary, record):
     data = binary.read_bytes()
-    assert sha(data) == EXPECTED_MAIN_SHA256, 'Not the audited 21.20.4 main executable'
+    assert sha(data) == EXPECTED_MAIN_SHA256, 'Not the audited 21.49.5 main executable'
     magic, cpu, subtype, filetype, ncmds, size, flags, reserved = struct.unpack_from('<8I', data)
     assert magic == 0xFEEDFACF and cpu == 0x0100000C and filetype == 2
     end = 32 + size
@@ -56,12 +57,16 @@ def normalize(binary, record):
         cursor += length
     assert cursor == end and cryptids and set(cryptids) == {0}
     assert min(section_offsets) >= end
-    assert [x['name'] for x in loads[-2:]] == REMOVE
-    assert all(x['kind'] == 0x80000018 for x in loads[-2:])
+    removed_loads = [x for x in loads if x['name'] in REMOVE]
+    assert sorted(x['name'] for x in removed_loads) == sorted(REMOVE), 'Expected each optional load exactly once'
+    assert all(x['kind'] == 0x80000018 for x in removed_loads), 'Optional loads must be weak'
+    # 1-based library ordinals as dyld counts them, in load-command order.
+    ordinal_of = {id(x): n for n, x in enumerate(loads, 1)}
+    first_removed = min(ordinal_of[id(x)] for x in removed_loads)
     assert len(fixups) == 1
 
-    # No imports may bind to either removed library ordinal. Since these are
-    # the last two dylib loads, every retained library ordinal stays unchanged.
+    # No import may bind to a removed library or to any library after the first
+    # removed one; then every ordinal an import uses stays unchanged.
     fixoff, fixsize = fixups[0]
     assert fixoff + fixsize <= len(data)
     version, starts, imports, symbols, count, form, symform = struct.unpack_from('<7I', data, fixoff)
@@ -77,7 +82,7 @@ def normalize(binary, record):
         if ordinal >= (1 << (width - 1)):
             ordinal -= 1 << width
         ordinals.append(ordinal)
-    assert all(o <= len(loads) - 2 for o in ordinals if o > 0), 'Removed load has imports'
+    assert all(o < first_removed for o in ordinals if o > 0), 'A removed or shifted load has imports'
     removed = [x for x in commands if x['name'] in REMOVE]
     assert len(removed) == 2
     kept = [x for x in commands if x['name'] not in REMOVE]
@@ -92,20 +97,21 @@ def normalize(binary, record):
         'before_ncmds': ncmds, 'after_ncmds': len(kept),
         'before_sizeofcmds': size, 'after_sizeofcmds': len(packed),
         'removed': [{'name': x['name'], 'original_offset': x['offset'], 'cmdsize': len(x['raw'])} for x in removed],
-        'retained_dylib_ordinals_unchanged': True,
+        'referenced_dylib_ordinals_unchanged': True,
+        'unreferenced_loads_shifted_up': [x['name'] for x in loads[first_removed:] if x['name'] not in REMOVE],
         'chained_imports_count': count, 'chained_imports_format': form,
         'highest_positive_import_ordinal': max((o for o in ordinals if o > 0), default=0),
-        'first_removed_library_ordinal': len(loads) - 1,
+        'first_removed_library_ordinal': first_removed,
         'bytes_after_original_command_region_sha256': sha(data[end:]),
         'bytes_after_original_command_region_unchanged': True,
         'first_section_offset': min(section_offsets), 'file_length_unchanged': True,
-        'retained_dependencies': [x['name'] for x in loads[:-2]],
+        'retained_dependencies': [x['name'] for x in loads if x['name'] not in REMOVE],
         'signature_note': 'Load-command edit invalidates old signature; caller must re-sign copied bundle.'
     }
     binary.write_bytes(changed)
     assert sha(binary.read_bytes()) == result['after_sha256']
     record.write_text(json.dumps(result, indent=2) + '\n')
-    print('PASS: removed only trailing optional weak loads; retained imports, code/data and offsets unchanged')
+    print('PASS: removed only the optional weak loads; referenced ordinals, code/data and offsets unchanged')
     print('before_sha256=' + result['before_sha256'])
     print('after_sha256=' + result['after_sha256'])
 

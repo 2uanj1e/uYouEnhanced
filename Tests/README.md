@@ -25,8 +25,11 @@ Checks cover per-overlay speed isolation, external/native-menu rate changes,
 reset and stepping boundaries, extended-rate direction, nil varispeed controller,
 ancestor lookup, rejection of mismatched float/double method signatures, and
 original-first feed handoff confined to its own inline controller. Separate
-source checks ensure the legacy conflicting speed group is gated off and only
-the permanent NSBundle spoof was removed, while sideload/keychain hooks remain.
+source checks ensure the legacy conflicting speed group, the process-wide speed
+persistence groups and uYou's speed-button flag group are gated off, and that
+only the permanent NSBundle spoof was removed: upstream's gRealBundleID group,
+which returns the real bundle ID to UserNotifications/PushKit callers only, is
+the one NSBundle hook allowed. Sideload/keychain hooks remain.
 
 These are **control-flow/ABI-guard tests with doubles**. They do not verify the
 actual class/method ABI or implementation in a new YouTube executable. Those
