@@ -8,7 +8,8 @@ to the end of that line with `<original call>;`. Anything else after %orig or
 its argument list on that line is lost: a build error at best, silently
 different code at worst (`x = %orig ? a : b;` becomes `x = <call>;`).
 
-Scans Sources/ and the tweak submodules this recipe compiles, after
+Scans Sources/ and the 17 tweak submodules this recipe compiles (the other
+subproject, Alderis with its lcpshim, has no Logos files), after
 codex-patch-submodules.py has run. Any hit fails the build.
 """
 import argparse
@@ -18,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPILED = [
-    "Sources", "lcpshim",
+    "Sources",
     "Tweaks/DontEatMyContent", "Tweaks/FLEXing", "Tweaks/Return-YouTube-Dislikes",
     "Tweaks/YTABConfig", "Tweaks/YTClassicVideoQuality", "Tweaks/YTHoldForSpeed",
     "Tweaks/YTIcons", "Tweaks/YTVideoOverlay", "Tweaks/YTweaks",
