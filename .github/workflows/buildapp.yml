@@ -93,6 +93,12 @@ jobs:
           ./theos-jailed/install
           python3 source/Scripts/codex-fix-jailed.py
 
+      - name: Work around the pinned Logos inline-%orig bug in one pinned submodule
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 source/Scripts/codex-patch-submodules.py --record "$GITHUB_WORKSPACE/artifacts/submodule-patches.json"
+
       - name: Test actual source hooks using Foundation doubles
         shell: bash
         run: |
