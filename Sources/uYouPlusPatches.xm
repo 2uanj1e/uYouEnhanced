@@ -71,7 +71,9 @@ static BOOL UYTIsSpoofedKey(NSString *key) {
 - (NSDictionary *)infoDictionary {
     if (![self isEqual:NSBundle.mainBundle] || !UYTCallerNeedsRealID(UYT_CALLER_ADDR()))
         return %orig;
-    NSMutableDictionary *info = [%orig mutableCopy];
+    // Pinned Logos drops the rest of a %orig line, so keep %orig as its own statement.
+    NSDictionary *original = %orig;
+    NSMutableDictionary *info = [original mutableCopy];
     for (NSString *key in info.allKeys)
         if (UYTIsSpoofedKey(key)) info[key] = UYTRealInfo(key);
     return info;

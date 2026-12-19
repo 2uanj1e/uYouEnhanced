@@ -99,6 +99,12 @@ jobs:
           set -euo pipefail
           python3 source/Scripts/codex-patch-submodules.py --record "$GITHUB_WORKSPACE/artifacts/submodule-patches.json"
 
+      - name: Reject %orig uses the pinned Logos would mistranslate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 source/Scripts/codex-check-logos-orig.py --record "$GITHUB_WORKSPACE/artifacts/logos-orig-check.json"
+
       - name: Test actual source hooks using Foundation doubles
         shell: bash
         run: |

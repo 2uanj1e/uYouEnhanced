@@ -140,7 +140,9 @@ static NSUInteger selectedTabIndex;
     return downloadsPagerVC;
 }
 - (void)viewPager:(id)viewPager didChangeTabToIndex:(NSUInteger)arg1 fromTabIndex:(NSUInteger)arg2 {
-    %orig; selectedTabIndex = arg1;
+    // Keep %orig alone on its line: the pinned Logos drops the rest of a %orig line.
+    %orig;
+    selectedTabIndex = arg1;
 }
 %end
 static void refreshUYouAppearance() {
