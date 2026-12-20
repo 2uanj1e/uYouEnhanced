@@ -10,8 +10,8 @@
 // (below the top bar, leading side) that shows the current rate and opens a
 // menu of 0.25x-2x. The chosen rate is stored and re-applied to every Short.
 //
-// Checked statically against the YouTube 21.20.4 arm64 executable (class
-// metadata and call sites; nothing was run on a device):
+// Checked statically against the YouTube 21.20.4 and 21.49.5 arm64 executables
+// (class metadata and call sites); the 21.20.4 build was used on a device:
 //   YTReelWatchRootViewController -viewDidLoad / -viewDidLayoutSubviews / -viewDidAppear:
 //   YTReelWatchRootViewController -player                                  @16@0:8 (plain ivar getter)
 //   YTReelWatchRootViewController -activePlaybackSequenceItemController    @16@0:8
@@ -24,6 +24,7 @@
 //   YTActivePlaybackRateModel     -rateModel                               @16@0:8
 //   YTPlaybackRateModel           -rate / -scalar                          f16@0:8
 //   YTPlaybackRateModel           -initWithRate:scalar:                    @24@0:8f16f20
+//   (video controllers)           -lifecycleState                          q16@0:8
 //
 // Both Shorts item controllers in that binary (YTReelPlayerViewController and
 // YTReelContainerViewController) report to the root controller through the two
@@ -40,6 +41,12 @@
 // "current speed" from it. Going one level lower keeps the Shorts rate from
 // leaking into the main player's speed UI. Only the Shorts page's own player
 // is ever touched.
+//
+// From 21.49.5 that setter first asks a server flag
+// (checkLifecycleStateBeforeSettingPlaybackRate) and, when it is on, leaves the
+// rate alone while activeVideo.lifecycleState is 3. The flag is not reachable
+// from here, so the same lifecycle check is applied every time: a skipped write
+// is retried by the next viewDidAppear: or playback callback.
 
 @interface YTPlaybackRateModel : NSObject
 - (instancetype)initWithRate:(float)rate scalar:(float)scalar;
@@ -138,7 +145,12 @@ static float SSReadRate(YTPlayerViewController *player) {
 
 static BOOL SSWriteRate(YTPlayerViewController *player, float rate) {
     // Same precondition as YouTube's Shorts speed controller.
-    if (!SSObject(player, @selector(activeVideo))) return NO;
+    id video = SSObject(player, @selector(activeVideo));
+    if (!video) return NO;
+    // Same lifecycle check as -[YTPlayerViewController setPlaybackRate:] in 21.49.5.
+    SEL lifecycle = NSSelectorFromString(@"lifecycleState");
+    if (SSResponds(video, lifecycle, "q@:") &&
+        ((NSInteger (*)(id, SEL))objc_msgSend)(video, lifecycle) == 3) return NO;
 
     Class modelClass = NSClassFromString(@"YTPlaybackRateModel");
     SEL initializer = @selector(initWithRate:scalar:);

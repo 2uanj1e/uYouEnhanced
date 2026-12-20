@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       input_release_tag:
-        description: Temporary private draft release containing yt-uYE-21204-305.ipa
+        description: Temporary private draft release containing yt-uYE-21495-306.ipa
         required: true
         type: string
       youtube_sha256:
-        description: Expected SHA-256 of the audited 21.20.4 input (recipe rejects other inputs)
+        description: Expected SHA-256 of the audited 21.49.5 input (recipe rejects other inputs)
         required: true
-        default: cdc908526c21acd083256b3cb8902db5841dcc5747337b9bea301894202a1d72
+        default: fc9ed91a4ea9869007e378eea0aa287af00b0d5eebaafa8956dfe2694dcf5755
         type: string
 
 permissions:
@@ -30,8 +30,9 @@ jobs:
       THEOS: ${{ github.workspace }}/theos
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
       SDK_VERSION: '26.5'
-      UYOU_VERSION: '3.0.4'
-      YOUTUBE_VERSION: '21.20.4'
+      UYOU_BASE_VERSION: '3.0.4'
+      UYOU_VERSION: '3.0.6'
+      YOUTUBE_VERSION: '21.49.5'
     steps:
       - name: Verify matching Xcode 26.5 toolchain before building
         shell: bash
@@ -91,6 +92,18 @@ jobs:
           mv sdk-source/iPhoneOS26.5.sdk "$THEOS/sdks/"
           ./theos-jailed/install
           python3 source/Scripts/codex-fix-jailed.py
+
+      - name: Work around the pinned Logos inline-%orig bug in one pinned submodule
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 source/Scripts/codex-patch-submodules.py --record "$GITHUB_WORKSPACE/artifacts/submodule-patches.json"
+
+      - name: Reject %orig uses the pinned Logos would mistranslate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 source/Scripts/codex-check-logos-orig.py --record "$GITHUB_WORKSPACE/artifacts/logos-orig-check.json"
 
       - name: Test actual source hooks using Foundation doubles
         shell: bash

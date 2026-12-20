@@ -54,10 +54,23 @@ assert not re.search(r'^\s*%', feed_c, re.MULTILINE)
 feed_test = ((ROOT / 'Tests/FeedPlaybackHarness.prefix.m').read_text() + '\n' + feed_c + '\n' +
              (ROOT / 'Tests/FeedPlaybackHarness.suffix.m').read_text())
 
-patches = (ROOT / 'Sources/uYouPatches.xm').read_text()
+patches = (ROOT / 'Sources/uYouPatches.xm').read_text().replace('\r\n', '\n')
 assert 'if (speedFixesSafe && !CODEX_PLAYBACK_FIXES)' in patches
-login_source = (ROOT / 'Sources/uYouPlusPatches.xm').read_text()
-assert not re.search(r'%hook\s+NSBundle\b', login_source)
+# The process-wide saved speed and every group that feeds or drives it stay off.
+for group in ('gVarispeedPersistence', 'gVarispeedOverlayPersistence', 'gVarispeedOverlayModelPersistence'):
+    inits = re.findall(r'if \(([^\n]*(?:\n[^\n{]*)?)\) \{\n\s*%init\(' + group + r'\);', patches)
+    assert len(inits) == 1 and inits[0].startswith('!CODEX_PLAYBACK_FIXES && '), (group, inits)
+speed_block = patches.split('if (speedFixesSafe && !CODEX_PLAYBACK_FIXES) {', 1)[1].split('} else if (!speedFixesSafe) {', 1)[0]
+assert patches.count('%init(gUYouSpeedButtons);') == 1 and '%init(gUYouSpeedButtons);' in speed_block
+login_source = (ROOT / 'Sources/uYouPlusPatches.xm').read_text().replace('\r\n', '\n')
+# Only upstream's gRealBundleID may hook NSBundle: it hands the real ID to
+# UserNotifications/PushKit callers and never substitutes YouTube's ID.
+bundle_groups = re.findall(r'%group (\w+)\n(?:(?!%group )[\s\S])*?%hook\s+NSBundle\b', login_source)
+assert bundle_groups in ([], ['gRealBundleID']), bundle_groups
+gpatches = login_source.split('%group gPatches', 1)[1].split('%end // gPatches', 1)[0] if '%end // gPatches' in login_source else login_source.split('%group gPatches', 1)[1].split('%group ', 1)[0]
+assert not re.search(r'%hook\s+NSBundle\b', gpatches)
+real = login_source.split('%group gRealBundleID', 1)[1].split('%group ', 1)[0] if bundle_groups else ''
+assert 'YT_BUNDLE_ID' not in real
 assert '%init(gPatches);' in login_source and '%init(gSideloadingPatches);' in login_source
 assert '%hook SSOKeychainHelper' in login_source and '%hook GULKeychainStorage' in login_source
 for path in ROOT.joinpath('Sources').iterdir():
@@ -65,6 +78,8 @@ for path in ROOT.joinpath('Sources').iterdir():
         assert 'kGoogleSignInPatch' not in path.read_text(), str(path)
 record['source_checks'] = {
     'legacy_speed_group_disabled_when_new_bridge_enabled': True,
+    'process_wide_speed_persistence_and_uyou_button_flag_groups_disabled': True,
+    'only_real_bundle_id_group_hooks_NSBundle': bool(bundle_groups),
     'permanent_NSBundle_spoof_removed_from_uYouPlusPatches': True,
     'stale_google_signin_setting_key_removed': True,
     'other_patch_groups_and_keychain_hooks_retained': True,

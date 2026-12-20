@@ -6,7 +6,7 @@
 
 #if CODEX_PLAYBACK_FIXES
 
-// Verified against YouTube 21.14.4 and 21.20.4 arm64 metadata/callbacks.
+// Verified against YouTube 21.14.4, 21.20.4 and 21.49.5 arm64 metadata/callbacks.
 // The legacy uYou 3.0.4 centre buttons use a process-wide last player and
 // varispeedController._options (as established in the original binary audit).
 // Resolve only the tapped control's own overlay and use the native delegate

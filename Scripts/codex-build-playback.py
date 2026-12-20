@@ -22,19 +22,28 @@ ROOT = Path(os.environ.get("GITHUB_WORKSPACE", Path(__file__).resolve().parents[
 SOURCE = Path(os.environ.get("CODEX_SOURCE_ROOT", ROOT / "source")).resolve()
 OUT = ROOT / "artifacts"
 INPUT = ROOT / "input"
-VERSION = "21.20.4"
-UYOU_VERSION = "3.0.5"
+VERSION = "21.49.5"
+UYOU_VERSION = "3.0.6"
+UYOU_BASE_VERSION = "3.0.4"
+MINIMUM_IOS = "17.0"
 SDK_VERSION = "26.5"
 BUNDLE_ID = "com.google.ios.youtube"
-PINNED_INPUT_SHA256 = "cdc908526c21acd083256b3cb8902db5841dcc5747337b9bea301894202a1d72"
-PINNED_MAIN_SHA256 = "c8cfdf6aa8f6a6284b88f51699f66eaee8d014d38cb4abc702700739fac94815"
-DEFAULT_INPUT_URL = "https://archive.org/download/YouTubeRebornPlus_19.10.5-4.2.6/yt-uYE-21204-305.ipa"
+INPUT_NAME = "yt-uYE-21495-306.ipa"
+PINNED_INPUT_SHA256 = "fc9ed91a4ea9869007e378eea0aa287af00b0d5eebaafa8956dfe2694dcf5755"
+PINNED_MAIN_SHA256 = "d14cef17e3b50102a39ceacadaf4325fe144f3fb154ff0f4acc67f0089a5f75f"
+DEFAULT_INPUT_URL = "https://archive.org/download/YouTubeRebornPlus_19.10.5-4.2.6/" + INPUT_NAME
+# Make's TWEAKS list for the upstream modular Makefile: upstream's defaults for
+# 21.x (YouTubeLegacy only applies to YouTube 20.24.4 and older) plus YouMute,
+# which the daily build has always carried. YTUHD and iSponsorBlock stay out.
+MAKE_TWEAKS = ("DontEatMyContent FLEX ReturnYouTubeDislikes YTABConfig YTClassicVideoQuality "
+               "YTHoldForSpeed YTIcons YTweaks YouLoop YouMute YouPiP YouQuality YouSlider "
+               "YouSpeed YouTimeStamp")
 TWEAKS = {
     "uYouEnhanced.dylib", "uYou.dylib", "libFLEX.dylib", "YTABConfig.dylib",
     "YTIcons.dylib", "YouGroupSettings.dylib", "YouLoop.dylib", "YouMute.dylib",
     "YouPiP.dylib", "YouQuality.dylib", "YouSlider.dylib", "YouSpeed.dylib",
     "YouTimeStamp.dylib", "YouTubeDislikesReturn.dylib", "DontEatMyContent.dylib",
-    "YTHoldForSpeed.dylib", "YTVideoOverlay.dylib", "YTweaks.dylib", "YouTubeLegacy.dylib",
+    "YTHoldForSpeed.dylib", "YTVideoOverlay.dylib", "YTweaks.dylib", "YTClassicVideoQuality.dylib",
 }
 OPTIONAL_TWEAKS = {"YTUHD.dylib", "iSponsorBlock.dylib"}
 REPLACED_DEPENDENCIES = {"Alderis.framework", "CydiaSubstrate.framework", "libcolorpicker.dylib"}
@@ -225,7 +234,7 @@ def verify_app(app):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     assert info["CFBundleIdentifier"] == BUNDLE_ID
     assert info["CFBundleShortVersionString"] == VERSION and info["CFBundleVersion"] == VERSION
-    assert info.get("MinimumOSVersion") == "16.0", info.get("MinimumOSVersion")
+    assert info.get("MinimumOSVersion") == MINIMUM_IOS, info.get("MinimumOSVersion")
     binary = app / info["CFBundleExecutable"]
     assert "arm64" in run(["lipo", "-archs", binary]).split()
     commands = run(["otool", "-l", binary])
@@ -284,7 +293,8 @@ def build_variant(label, enabled, clean_app):
         for path in list(obj.rglob("uYouEnhanced.dylib")):
             path.unlink()
     args = ["make", "package", "THEOS_PACKAGE_SCHEME=rootless", "IPA=Payload/YouTube.app",
-            "FINALPACKAGE=1", f"SDK_VERSION={SDK_VERSION}", "UYOU_VERSION=3.0.4",
+            "FINALPACKAGE=1", f"SDK_VERSION={SDK_VERSION}", f"UYOU_BASE_VERSION={UYOU_BASE_VERSION}",
+            f"UYOU_VERSION={UYOU_VERSION}", f"TWEAKS={MAKE_TWEAKS}",
             f"YOUTUBE_VERSION={VERSION}", f"CODEX_PLAYBACK_FIXES={enabled}",
             f"PACKAGE_VERSION={VERSION}-{UYOU_VERSION}-{label}",
             f"BUNDLE_ID={BUNDLE_ID}", "DISPLAY_NAME=YouTube", "YTUHD_ENABLED=0", "SPONSORBLOCK_ENABLED=0"]
@@ -329,7 +339,7 @@ def prepare_input():
     INPUT.mkdir(parents=True, exist_ok=True)
     ipa = INPUT / "upstream.ipa"
     declared_sha = os.environ.get("YOUTUBE_SHA256", PINNED_INPUT_SHA256).strip().lower()
-    assert declared_sha == PINNED_INPUT_SHA256, "This recipe is pinned to the audited 21.20.4 input"
+    assert declared_sha == PINNED_INPUT_SHA256, f"This recipe is pinned to the audited {VERSION} input"
     input_tag = os.environ.get("INPUT_TAG", "").strip()
     local = os.environ.get("LOCAL_INPUT_PATH", "").strip()
     if local:
@@ -346,7 +356,7 @@ def prepare_input():
                                "--json", "isDraft,tagName"]))
         assert meta["isDraft"] is True, "Input release must remain a private draft"
         run(["gh", "release", "download", input_tag, "--repo", os.environ["GITHUB_REPOSITORY"],
-             "--pattern", "yt-uYE-21204-305.ipa", "--dir", INPUT])
+             "--pattern", INPUT_NAME, "--dir", INPUT])
         candidates = list(INPUT.glob("*.ipa"))
         assert len(candidates) == 1, "Expected exactly one temporary draft input asset"
         if candidates[0] != ipa:
